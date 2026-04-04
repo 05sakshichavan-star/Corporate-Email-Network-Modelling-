@@ -3,41 +3,33 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import random
-import math
 import warnings
 warnings.filterwarnings('ignore')
 
 DEPARTMENTS = ['HR', 'Finance', 'IT', 'Marketing', 'Sales']
-COLORS = {'HR': '#00e5ff', 'Finance': '#ff3366', 'IT': '#00ff88', 'Marketing': '#b44fff', 'Sales': '#ff8c00'}
-
-@st.cache_data
-def build_email_network(N, m, seed=42):
-    G = nx.barabasi_albert_graph(N, m, seed=seed).to_directed()
-    return G
-
-@st.cache_data
-def assign_departments(G, seed=42):
-    rng = np.random.default_rng(seed)
-    dept_map = {}
-    nodes = list(G.nodes())
-    for n in nodes:
-        dept_map[n] = rng.choice(DEPARTMENTS)
-    return dept_map
-
-@st.cache_data
-def assign_email_weights(G, low_w, high_w, seed=42):
-    rng = np.random.default_rng(seed)
-    for u, v in G.edges():
-        G[u][v]['weight'] = int(rng.integers(low_w, high_w + 1))
-    return G
+COLORS = {
+    'HR': '#00e5ff',
+    'Finance': '#ff3366',
+    'IT': '#00ff88',
+    'Marketing': '#b44fff',
+    'Sales': '#ff8c00'
+}
 
 @st.cache_data
 def compute_metrics(N, m, low_w, high_w, seed=42):
-    G = build_email_network(N, m, seed)
-    dept_map = assign_departments(G, seed)
-    G = assign_email_weights(G, low_w, high_w, seed)
+    # Build directed email network
+    G = nx.barabasi_albert_graph(N, m, seed=seed).to_directed()
 
+    rng = np.random.default_rng(seed)
+
+    # Assign departments
+    dept_map = {n: rng.choice(DEPARTMENTS) for n in G.nodes()}
+
+    # Assign email weights
+    for u, v in G.edges():
+        G[u][v]['weight'] = int(rng.integers(low_w, high_w + 1))
+
+    # Centrality metrics
     deg = dict(G.degree())
     indeg = dict(G.in_degree())
     outdeg = dict(G.out_degree())
@@ -82,6 +74,7 @@ def make_network_fig(G, dept_map):
                 x_n.append(pos[node][0])
                 y_n.append(pos[node][1])
                 txt.append(f"Employee {node}<br>Department: {dept}")
+
         if x_n:
             node_traces.append(go.Scatter(
                 x=x_n, y=y_n,
@@ -98,6 +91,8 @@ def make_network_fig(G, dept_map):
         showlegend=True,
         xaxis_showgrid=False,
         yaxis_showgrid=False,
+        xaxis=dict(showticklabels=False),
+        yaxis=dict(showticklabels=False),
         height=500
     )
     return fig
@@ -139,14 +134,18 @@ def make_department_fig(df):
     )
     return fig
 
+# ---------------- UI ----------------
+
 st.title("Corporate Email Network Modelling")
 st.write("Analyze employee communication patterns using Graph Modelling + Centrality Measures")
 
 with st.sidebar:
     col1, col2 = st.columns(2)
+
     with col1:
         N = st.slider("Employees", 50, 300, 150)
         m = st.slider("Connections", 2, 8, 3)
+
     with col2:
         low_w = st.slider("Min Emails", 1, 5, 1)
         high_w = st.slider("Max Emails", 5, 25, 10)
@@ -160,15 +159,14 @@ if st.button("Analyze Network"):
         avg_degree = np.mean(list(dict(G.degree()).values()))
         top_emp = df.sort_values('PageRank', ascending=False).iloc[0]['Employee']
 
-        st.session_state.update(
-            G=G,
-            dept_map=dept_map,
-            df=df,
-            total_emails=total_emails,
-            density=density,
-            avg_degree=avg_degree,
-            top_emp=top_emp
-        )
+        st.session_state['G'] = G
+        st.session_state['dept_map'] = dept_map
+        st.session_state['df'] = df
+        st.session_state['total_emails'] = total_emails
+        st.session_state['density'] = density
+        st.session_state['avg_degree'] = avg_degree
+        st.session_state['top_emp'] = top_emp
+
         st.success("Done!")
 
 if 'df' in st.session_state:
